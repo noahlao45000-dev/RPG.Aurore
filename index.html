@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>RPG V27 - HYPER-HYBRIDE</title>
+    <style>
+        :root {
+            --bg: #010409; --card: #0d1117; --primary: #2f81f7;
+            --aurore: #f85149; --accent: #d29922; --text: #c9d1d9;
+            --border: #30363d; --success: #238636;
+        }
+
+        body {
+            font-family: -apple-system, sans-serif; background: var(--bg); color: var(--text);
+            margin: 0; padding: 0; overflow: hidden; height: 100vh;
+        }
+
+        /* HEADER FIXED */
+        .app-header { padding: 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; background: var(--bg); }
+        .xp-box { flex: 1; background: #161b22; padding: 8px; border-radius: 10px; border: 1px solid var(--border); cursor: pointer; }
+        .bar-bg { width: 100%; height: 6px; background: #30363d; border-radius: 3px; margin-top: 4px; overflow: hidden; }
+        .bar-fill { height: 100%; background: linear-gradient(90deg, var(--primary), var(--accent)); width: 0%; transition: 0.5s; }
+
+        /* HORIZONTAL SLIDER (SWIPE) */
+        .slider { display: flex; width: 300%; height: calc(100vh - 140px); transition: transform 0.3s ease-out; }
+        .page { width: 33.33%; height: 100%; padding: 15px; box-sizing: border-box; overflow: hidden; }
+
+        /* MISSIONS GRID (7 JOURS) */
+        .mission-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+        .day-box { background: var(--card); border: 1px solid var(--border); padding: 10px; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; }
+        .day-btn { padding: 8px 12px; border-radius: 8px; border: none; font-weight: bold; font-size: 0.7em; cursor: pointer; }
+
+        /* MODALES (FENETRES SURGISSANTES POUR SCROLL) */
+        .modal { display: none; position: fixed; inset: 0; background: var(--bg); z-index: 2000; flex-direction: column; padding: 20px; animation: slideUp 0.3s ease; }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .modal-body { flex: 1; overflow-y: auto; padding-bottom: 50px; }
+        .close-btn { background: var(--aurore); color: white; border: none; padding: 10px; border-radius: 50%; width: 40px; height: 40px; font-weight: bold; align-self: flex-end; }
+
+        /* DESSINS & EXPLICATIONS */
+        .manual-box { background: #161b22; border: 1px solid var(--border); border-radius: 15px; padding: 15px; margin-bottom: 20px; }
+        .step { color: var(--accent); font-weight: bold; margin-bottom: 5px; display: block; }
+        .ascii-art { font-family: monospace; background: #010409; padding: 10px; border-radius: 8px; color: var(--primary); font-size: 10px; line-height: 10px; white-space: pre; margin: 10px 0; }
+
+        /* NAV BAR */
+        .nav { position: fixed; bottom: 0; width: 100%; height: 70px; background: #161b22; border-top: 1px solid var(--border); display: flex; justify-content: space-around; align-items: center; }
+        .nav-btn { color: #8b949e; background: none; border: none; font-size: 0.7em; text-align: center; }
+        .nav-btn.active { color: var(--primary); font-weight: bold; }
+
+        #flash { position: fixed; inset: 0; z-index: 9999; display: none; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div id="flash"></div>
+
+    <div class="app-header">
+        <div class="xp-box" onclick="openModal('lvl-modal')">
+            <div style="display:flex; justify-content:space-between; font-size:0.7em; font-weight:bold;">
+                <span id="lvl-txt">LVL 1</span>
+                <span id="xp-txt">0 / 100 XP</span>
+            </div>
+            <div class="bar-bg"><div id="fill" class="bar-fill"></div></div>
+        </div>
+        <button onclick="copySave()" style="background:none; border:none; color:white;">📋</button>
+    </div>
+
+    <div class="slider" id="slider">
+        <div class="page">
+            <h2 style="margin-bottom:15px;">MA SEMAINE ❤️</h2>
+            <div class="mission-grid" id="timeline"></div>
+        </div>
+
+        <div class="page">
+            <h2>CODEX MACHINES 💪</h2>
+            <p style="font-size:0.8em; color:gray;">Clique sur une machine pour voir le manuel détaillé.</p>
+            <div id="machine-list"></div>
+        </div>
+
+        <div class="page" style="text-align:center;">
+            <h2 style="color:var(--aurore)">HÉRITAGE</h2>
+            <div style="font-size:4em; font-weight:bold;" id="streak-txt">0</div>
+            <p>JOURS SANS ÉCHEC</p>
+            <button class="day-btn" style="background:var(--primary); width:100%; margin-top:20px;" onclick="openModal('history-modal')">VOIR HISTORIQUE</button>
+        </div>
+    </div>
+
+    <div id="lvl-modal" class="modal">
+        <button class="close-btn" onclick="closeModal('lvl-modal')">X</button>
+        <h3>LA TOUR DES 1000 NIVEAUX</h3>
+        <div class="modal-body" id="lvl-scroll" style="display:flex; flex-direction:column-reverse; gap:10px;"></div>
+    </div>
+
+    <div id="machine-modal" class="modal">
+        <button class="close-btn" onclick="closeModal('machine-modal')">X</button>
+        <div class="modal-body" id="machine-detail"></div>
+    </div>
+
+    <div id="history-modal" class="modal">
+        <button class="close-btn" onclick="closeModal('history-modal')">X</button>
+        <h3>HISTORIQUE COMPLET</h3>
+        <div class="modal-body" id="logs-list"></div>
+    </div>
+
+    <nav class="nav">
+        <button class="nav-btn active" onclick="jump(0)" id="b0">🏠 ACCUEIL</button>
+        <button class="nav-btn" onclick="jump(1)" id="b1">💪 CODEX</button>
+        <button class="nav-btn" onclick="jump(2)" id="b2">📈 STATS</button>
+    </nav>
+
+    <script>
+        let state = JSON.parse(localStorage.getItem('v27_hybride')) || {
+            xp: 0, lvl: 1, history: {}, streak: 0, logs: [], lastPenalty: ""
+        };
+
+        const days = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+        
+        // --- NOTICE DE MONTAGE MACHINES ---
+        const machines = [
+            { id: 0, day: "Lundi (Pecs)", n: "Chest Press", manual: [
+                "1. Réglage du siège : Les poignées doivent être à hauteur de tes pectoraux.",
+                "2. Saisie : Prends les barres avec toute la paume. Coudes légèrement vers le bas.",
+                "3. Mouvement : Pousse vers l'avant en expirant. Ne verrouille pas les coudes au bout.",
+                "4. Sécurité : Garde le dos et la tête bien collés au dossier."
+            ], art: "  [____]\n  | o  |\n /|____|\\" },
+            { id: 1, day: "Mardi (Dos)", n: "Lat Pulldown", manual: [
+                "1. Réglage boudins : Tes genoux doivent être bloqués sous les mousses.",
+                "2. Saisie : Barre large. Mains en crochet.",
+                "3. Mouvement : Tire la barre vers le haut du torse en bombant le buste.",
+                "4. Sécurité : Ne te balance pas d'avant en arrière."
+            ], art: "  =====\n    |  \n   / \\ " },
+            { id: 2, day: "Mercredi (Jambes)", n: "Leg Press", manual: [
+                "1. Réglage : Pieds largeur d'épaules au milieu de la plaque.",
+                "2. Mouvement : Pousse la plaque sans JAMAIS tendre les jambes à fond (danger genoux).",
+                "3. Sécurité : Les fesses ne doivent jamais décoller du siège."
+            ], art: "  |---|\n /     \\\n[_______]" }
+        ];
+
+        // --- NAVIGATION SWIPE ---
+        let startX = 0; let currentIdx = 0;
+        const slider = document.getElementById('slider');
+        slider.addEventListener('touchstart', e => { startX = e.touches[0].clientX; });
+        slider.addEventListener('touchend', e => {
+            let diff = startX - e.changedTouches[0].clientX;
+            if (Math.abs(diff) > 100) {
+                if (diff > 0 && currentIdx < 2) jump(currentIdx + 1);
+                else if (diff < 0 && currentIdx > 0) jump(currentIdx - 1);
+            }
+        });
+
+        function jump(idx) {
+            currentIdx = idx;
+            slider.style.transform = `translateX(-${idx * 33.33}%)`;
+            document.querySelectorAll('.nav-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+        }
+
+        function openModal(id, contentId = null) {
+            document.getElementById(id).style.display = 'flex';
+            if(id === 'lvl-modal') renderLevels();
+            if(id === 'machine-modal') renderMachineDetail(contentId);
+        }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        // --- CORE ---
+        function addXP(pts, reason) {
+            state.xp += pts;
+            let req = 100 + (state.lvl * 20);
+            if (state.xp >= req) { state.xp -= req; state.lvl++; triggerFlash(); }
+            state.logs.unshift(`${new Date().toLocaleTimeString()} : ${reason} (+${pts})`);
+            save();
+        }
+
+        function triggerFlash() {
+            const f = document.getElementById('flash');
+            f.style.display = 'block'; f.style.background = 'rgba(255,255,255,0.5)';
+            setTimeout(() => f.style.display = 'none', 500);
+        }
+
+        function validate(type) {
+            const today = new Date().toLocaleDateString();
+            if(!state.history[today]) state.history[today] = {};
+            if(state.history[today][type]) return;
+            state.history[today][type] = true;
+            if(type === 'aurore') state.streak++;
+            addXP(25, type.toUpperCase());
+        }
+
+        function save() { localStorage.setItem('v27_hybride', JSON.stringify(state)); updateUI(); }
+
+        // --- UI ---
+        function updateUI() {
+            let req = 100 + (state.lvl * 20);
+            document.getElementById('lvl-txt').innerText = `LVL ${state.lvl}`;
+            document.getElementById('xp-txt').innerText = `${state.xp} / ${req} XP`;
+            document.getElementById('fill').style.width = (state.xp / req * 100) + '%';
+            document.getElementById('streak-txt').innerText = state.streak;
+            
+            const todayIdx = (new Date().getDay() + 6) % 7;
+            const todayStr = new Date().toLocaleDateString();
+            const done = state.history[todayStr] || {};
+            
+            document.getElementById('timeline').innerHTML = days.map((d, i) => `
+                <div class="day-box" style="${i === todayIdx ? 'border-color:var(--primary)' : ''}">
+                    <span style="font-size:0.8em; font-weight:bold;">${d}</span>
+                    <div style="display:flex; gap:5px;">
+                        <button class="day-btn" onclick="validate('aurore')" ${i!==todayIdx || done.aurore ? 'disabled' : ''} style="background:var(--aurore)">❤️</button>
+                        ${i<5 ? `<button class="day-btn" onclick="validate('muscu')" ${i!==todayIdx || done.muscu ? 'disabled' : ''} style="background:var(--primary)">💪</button>` : ''}
+                    </div>
+                </div>
+            `).join("");
+
+            document.getElementById('machine-list').innerHTML = machines.map(m => `
+                <div class="day-box" onclick="openModal('machine-modal', ${m.id})" style="margin-bottom:8px; cursor:pointer;">
+                    <span>${m.day} : <strong>${m.n}</strong></span>
+                    <span>➔</span>
+                </div>
+            `).join("");
+
+            document.getElementById('logs-list').innerHTML = state.logs.map(l => `<div class="day-box">${l}</div>`).join("");
+        }
+
+        function renderLevels() {
+            const cont = document.getElementById('lvl-scroll');
+            cont.innerHTML = "";
+            for(let i=1; i<=100; i++) {
+                cont.innerHTML += `<div class="day-box" style="${i<=state.lvl?'border-color:var(--accent)':''}">NIVEAU ${i} ${i<=state.lvl?'🔓':'🔒'}</div>`;
+            }
+        }
+
+        function renderMachineDetail(id) {
+            const m = machines[id];
+            document.getElementById('machine-detail').innerHTML = `
+                <h2 style="color:var(--primary)">MANUEL : ${m.n}</h2>
+                <div class="ascii-art">${m.art}</div>
+                <div class="manual-box">
+                    ${m.manual.map(step => `<p><span class="step">ETAPE</span> ${step}</p>`).join("")}
+                </div>
+                <div class="manual-box" style="border-color:var(--aurore)">
+                    <p><span class="step" style="color:var(--aurore)">ATTENTION</span> Ne jamais forcer si tu ressens une douleur articulaire.</p>
+                </div>
+            `;
+        }
+
+        function copySave() {
+            const code = btoa(JSON.stringify(state));
+            prompt("COPIE CE CODE DANS TES NOTES :", code);
+        }
+
+        updateUI();
+    </script>
+</body>
+</html>
